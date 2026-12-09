@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:bikesafe_app/api_service.dart';
+import 'package:bikesafe_app/components/acoes_reportes.dart';
 import 'package:bikesafe_app/dashboard_controller.dart';
 import 'package:bikesafe_app/models/reporte.dart';
 import 'package:bikesafe_app/reportes_api.dart';
@@ -11,7 +15,7 @@ const _laranjaTexto = Color(0xFF7A2E0A);
 class ReportadosTela extends StatefulWidget {
   const ReportadosTela(this.c, {super.key});
 
-  final DashboardController c; // mantido para a mesma assinatura das outras abas
+  final DashboardController c; // usado para atualizar as ocorrências do mapa
 
   @override
   State<ReportadosTela> createState() => _ReportadosTelaState();
@@ -19,6 +23,7 @@ class ReportadosTela extends StatefulWidget {
 
 class _ReportadosTelaState extends State<ReportadosTela> {
   final _api = ReportesApi();
+  final _servico = ApiService(); // editar e apagar (PUT e DELETE)
 
   List<Reporte> _reportes = [];
   bool _carregando = true;
@@ -59,6 +64,30 @@ class _ReportadosTelaState extends State<ReportadosTela> {
       const SnackBar(content: Text('Reporte enviado. Obrigado!')),
     );
     _carregar();
+    unawaited(widget.c.carregarOcorrencias()); // o reporte novo já aparece no mapa
+  }
+
+  /// Menu "Editar / Apagar" de um reporte.
+  Future<void> _acoes(Reporte r) => mostrarAcoesReporte(
+        context,
+        tipo: r.tipo,
+        descricao: r.descricao,
+        endereco: r.endereco,
+        aoEditar: (e) async {
+          await _servico.editarReporte(r.id,
+              tipo: e.tipo, descricao: e.descricao, endereco: e.endereco);
+          await _depoisDeMudar();
+        },
+        aoApagar: () async {
+          await _servico.apagarReporte(r.id);
+          await _depoisDeMudar();
+        },
+      );
+
+  /// Recarrega a lista e as ocorrências do mapa (um reporte pode ter mudado de ocorrência).
+  Future<void> _depoisDeMudar() async {
+    await _carregar();
+    unawaited(widget.c.carregarOcorrencias());
   }
 
   @override
@@ -98,7 +127,7 @@ class _ReportadosTelaState extends State<ReportadosTela> {
                 )
               else
                 for (final r in _reportes) ...[
-                  _CartaoReporte(r),
+                  _CartaoReporte(r, aoTocarMais: () => _acoes(r)),
                   const SizedBox(height: 12),
                 ],
             ],
@@ -117,9 +146,10 @@ class _ReportadosTelaState extends State<ReportadosTela> {
 }
 
 class _CartaoReporte extends StatelessWidget {
-  const _CartaoReporte(this.r);
+  const _CartaoReporte(this.r, {required this.aoTocarMais});
 
   final Reporte r;
+  final VoidCallback aoTocarMais;
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +196,17 @@ class _CartaoReporte extends StatelessWidget {
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: cs.onPrimaryContainer)),
+                    ),
+                    // Editar ou apagar
+                    SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Editar ou apagar',
+                        icon: const Icon(Icons.more_vert, size: 20),
+                        onPressed: aoTocarMais,
+                      ),
                     ),
                   ],
                 ),

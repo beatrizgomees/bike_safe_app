@@ -4,6 +4,7 @@ import 'package:bikesafe_app/telas/home_tela.dart';
 import 'package:bikesafe_app/telas/mapa.dart';
 import 'package:bikesafe_app/telas/reportados.dart';
 import 'package:bikesafe_app/telas/reportar_tela.dart';
+import 'package:bikesafe_app/telas/rotas_tela.dart';
 import 'package:flutter/material.dart';
 
 /// Estrutura do app logado: AppBar + conteúdo da aba + NavigationBar.
@@ -37,6 +38,7 @@ class Shell extends StatelessWidget {
             children: [
               HomeTela(c),
               Mapa(c),
+              RotasTela(c),
               ReportadosTela(c),
               ConfiguracoesTela(aoSair: aoSair),
             ],
@@ -55,6 +57,7 @@ class Shell extends StatelessWidget {
                 selectedIcon: Icon(Icons.map),
                 label: 'Mapa',
               ),
+              const NavigationDestination(icon: Icon(Icons.alt_route), label: 'Rotas'),
               NavigationDestination(
                 icon: Icon(Icons.report_outlined),
                 selectedIcon: Icon(Icons.report),
@@ -63,7 +66,7 @@ class Shell extends StatelessWidget {
               NavigationDestination(
                 icon: Icon(Icons.settings_outlined),
                 selectedIcon: Icon(Icons.settings),
-                label: 'Configurações',
+                label: 'Configuração',
               ),
             ],
           ),

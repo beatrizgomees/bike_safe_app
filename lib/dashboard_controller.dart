@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:bikesafe_app/location/location_service.dart';
 import 'package:bikesafe_app/models/acidente.dart';
 import 'package:bikesafe_app/models/estacao.dart';
+import 'package:bikesafe_app/models/ocorrencia.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
@@ -10,7 +12,6 @@ import 'api_service.dart';
 import 'models/resumo.dart';
 import 'mqtt_service.dart';
 
-/// Junta os dois caminhos do dado: histórico (API) e tempo real (MQTT).
 class DashboardController extends ChangeNotifier {
   final _api = ApiService();
   late final MqttService _mqtt;
@@ -18,13 +19,13 @@ class DashboardController extends ChangeNotifier {
   final mapController = MapController();
 
   Resumo resumo = Resumo();
-  List<Acidente> acidentes = [];          // mais recente primeiro
-  List<Estacao> estacoes = [];            // estações de bike (com posição)
+  List<Acidente> acidentes = [];         
+  List<Estacao> estacoes = [];           
   Acidente? selecionado;
   String estado = 'conectando…';
   bool get aoVivo => estado == 'ao vivo';
   String? erroApi;
-  int aba = 0; // 0 home, 1 mapa, 2 reportados, 3 configurações
+  int aba = 0; 
   final _protocolos = <String>{};
   EstacaoProxima? perto;
   String? erroLocal;
@@ -35,9 +36,39 @@ class DashboardController extends ChangeNotifier {
   Future<bool>? _estacoesCarregando;
   bool _descartado = false;
 
-  /// Pede a localização (o pedido de permissão aparece aqui) e acha a estação
-  /// mais perto, com os acidentes ao redor. Roda sozinha ao entrar no app
-  /// e de novo pelo botão do CardEstacaoProxima.
+
+  // ------------------------------------------------- sistema de validação
+
+  /// Ocorrências da comunidade (em validação e confirmadas).
+  List<Ocorrencia> ocorrencias = [];
+
+  Future<void> carregarOcorrencias() async {
+    try {
+      ocorrencias = await _api.ocorrencias();
+      _avisar();
+    } catch (_) {
+      // sem a camada da comunidade o resto do app segue normal
+    }
+  }
+
+  Future<Ocorrencia> detalheOcorrencia(int id) => _api.ocorrencia(id);
+
+  /// [voto]: "confirma" ou "nega".
+  Future<Ocorrencia> votar(int id, String voto) async {
+    final o = await _api.votar(id, voto);
+    unawaited(carregarOcorrencias()); // atualiza os marcadores do mapa
+    return o;
+  }
+
+  Future<Ocorrencia> enviarEvidencia(int id, String? comentario, Uint8List? foto) async {
+    final o = await _api.enviarEvidencia(id, comentario: comentario, foto: foto);
+    unawaited(carregarOcorrencias());
+    return o;
+  }
+
+  /// Endereço completo das fotos das evidências.
+  String urlDe(String caminho) => _api.urlDe(caminho);
+
   Future<void> buscarEstacaoProxima() async {
     if (buscandoLocal) return;
 
@@ -46,10 +77,8 @@ class DashboardController extends ChangeNotifier {
     _avisar();
 
     try {
-      // 1) localização primeiro, para o pedido de permissão aparecer logo
       final eu = await LocalizacaoService().posicaoAtual();
 
-      // 2) espera as estações (ou tenta de novo, se a carga falhou antes)
       if (estacoes.isEmpty) {
         final ok = await (_estacoesCarregando ??= _carregarEstacoes());
         _estacoesCarregando = null;
@@ -60,7 +89,6 @@ class DashboardController extends ChangeNotifier {
         }
       }
 
-      // 3) estação mais próxima e acidentes no raio dela
       perto = estacaoMaisProxima(eu, estacoes, acidentes);
       if (perto == null) erroLocal = 'Nenhuma estação de bike cadastrada.';
     } on ErroLocalizacao catch (e) {
@@ -107,6 +135,7 @@ class DashboardController extends ChangeNotifier {
     // permissão aparece assim que o usuário entra no app
     _estacoesCarregando = _carregarEstacoes();
     unawaited(buscarEstacaoProxima());
+    unawaited(carregarOcorrencias());
 
     await _carregarHistorico();
     await _mqtt.conectar();

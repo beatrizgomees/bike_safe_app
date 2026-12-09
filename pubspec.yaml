@@ -12,6 +12,7 @@ dependencies:
   http: ^1.2.2
   mqtt_client: ^10.0.0
   flutter_map: ^7.0.2
+  image_picker: ^1.1.2
   latlong2: ^0.9.1
   shared_preferences: ^2.2.3
   firebase_core: ^5.2.0
