@@ -5,6 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Config {
+
+  /// Conta logada: lidos do perfil que o salvarSessao grava (nulos sem login).
+  static String? get nome => perfilNome.trim().isEmpty ? null : perfilNome.trim();
+  static String? get email => perfilEmail.trim().isEmpty ? null : perfilEmail.trim();
+
+  /// Quem está usando o app: a conta logada; sem login, o aparelho.
+  static String get identificador {
+    final conta = email?.toLowerCase();
+    if (conta == null) return dispositivo;
+    final id = 'conta:$conta'; // a API aceita de 8 a 64 caracteres
+    return id.length > 64 ? id.substring(0, 64) : id;
+  }
+
   static const _hostDefinido = String.fromEnvironment('HOST');
 
   /// Web: o mesmo endereço da página. Emulador Android: 10.0.2.2 é o seu PC.
@@ -57,6 +70,7 @@ class Config {
     perfilPerfilCiclista = p.getString('perfilCiclista') ?? 'urbano';
     notificarAcidentes = p.getBool('notificarAcidentes') ?? true;
     notificarRota = p.getBool('notificarRota') ?? false;
+
 
     var id = p.getString('dispositivo');
 

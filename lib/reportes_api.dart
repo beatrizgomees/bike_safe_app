@@ -11,7 +11,7 @@ class ReportesApi {
   /// Reportes feitos por este aparelho, do mais novo ao mais antigo.
   Future<List<Reporte>> listar() async {
     final uri = Uri.parse(
-        '${Config.apiUrl}/api/reportes?dispositivo=${Uri.encodeQueryComponent(Config.dispositivo)}');
+        '${Config.apiUrl}/api/reportes?dispositivo=${Uri.encodeQueryComponent(Config.identificador)}');
 
     final resposta = await http.get(uri).timeout(const Duration(seconds: 30));
 
@@ -36,7 +36,7 @@ class ReportesApi {
           Uri.parse('${Config.apiUrl}/api/reportes'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
-            'dispositivo': Config.dispositivo,
+            'dispositivo': Config.identificador,
             'tipo': tipo,
             'descricao': descricao,
             'endereco': endereco,

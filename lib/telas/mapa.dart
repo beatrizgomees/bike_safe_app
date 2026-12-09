@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:bikesafe_app/components/detalhe.dart';
+import 'package:bikesafe_app/components/ocorrencia_painel.dart';
 import 'package:bikesafe_app/dashboard_controller.dart';
 import 'package:bikesafe_app/models/acidente.dart';
+import 'package:bikesafe_app/models/ocorrencia.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -12,6 +14,8 @@ const _corAcidente = Color(0xFFC2410C);   // laranja
 const _corCiclovia = Color(0xFF00796B);   // verde-azulado
 const _corCiclofaixa = Color(0xFF2563EB); // azul (tracejado)
 const _corEstacao = Color(0xFF2563EB);    // anel azul
+const _corComunidade = Color(0xFF6D28D9); // roxo: ocorrência confirmada
+const _corValidacao = Color(0xFF8B7FB8);  // roxo claro: em validação
 
 /// Aba do mapa: título, filtros de camada, mapa com acidentes agrupados e legenda.
 class Mapa extends StatefulWidget {
@@ -24,13 +28,13 @@ class Mapa extends StatefulWidget {
 }
 
 class _MapaState extends State<Mapa> {
-  // Camadas ligadas (como no layout: acidentes, ciclovias e ciclofaixas ligadas)
+ 
   bool _acidentes = true;
   bool _ciclovias = true;
   bool _ciclofaixas = true;
   bool _estacoes = false;
-  bool _soRotas = false; // só acidentes junto a ciclovia/ciclofaixa
-
+  bool _soRotas = false; 
+  bool _comunidade = true;
   double _zoom = 12;
 
   DashboardController get c => widget.c;
@@ -63,6 +67,8 @@ class _MapaState extends State<Mapa> {
 
     final visiveis = c.acidentes.where((a) => a.temPosicao && (!_soRotas || a.naCiclovia));
     final grupos = _acidentes ? _agrupar(visiveis, _zoom) : const <_Grupo>[];
+    final gruposComunidade =
+        _comunidade ? _agruparOcorrencias(c.ocorrencias, _zoom) : const <List<Ocorrencia>>[];
 
     return ColoredBox(
       color: tema.colorScheme.surfaceContainerLow,
@@ -98,6 +104,7 @@ class _MapaState extends State<Mapa> {
                   _Filtro('Ciclovias', _ciclovias, (v) => setState(() => _ciclovias = v)),
                   _Filtro('Ciclofaixas', _ciclofaixas, (v) => setState(() => _ciclofaixas = v)),
                   _Filtro('Estações', _estacoes, (v) => setState(() => _estacoes = v)),
+                  _Filtro('Comunidade', _comunidade, (v) => setState(() => _comunidade = v)),
                   _Filtro('Só em rotas cicloviárias', _soRotas, (v) => setState(() => _soRotas = v)),
                 ],
               ),
@@ -121,7 +128,26 @@ class _MapaState extends State<Mapa> {
                       ),
                       if (_ciclofaixas) PolylineLayer(polylines: c.linhasCiclofaixa),
                       if (_ciclovias) PolylineLayer(polylines: c.linhasCiclovia),
-
+                      // Ocorrências da comunidade (sistema de validação)
+                      // Ocorrências no mesmo lugar viram um marcador só, com a contagem;
+                      // assim uma não fica escondida embaixo da outra.
+                      if (_comunidade)
+                        MarkerLayer(markers: [
+                          for (final g in gruposComunidade)
+                            Marker(
+                              point: _centro(g),
+                              width: 44,
+                              height: 44,
+                              child: GestureDetector(
+                                onTap: () => g.length == 1
+                                    ? abrirOcorrencia(context, c, g.first)
+                                    : _escolherOcorrencia(context, c, g),
+                                child: g.length == 1
+                                    ? MarcadorOcorrencia(g.first)
+                                    : _MarcadorVariasOcorrencias(g.length),
+                              ),
+                            ),
+                        ]),
                       if (_estacoes)
                         MarkerLayer(markers: [
                           for (final e in c.estacoes)
@@ -188,6 +214,83 @@ class _MapaState extends State<Mapa> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Ocorrências a menos de ~40 px na tela entram no mesmo marcador.
+List<List<Ocorrencia>> _agruparOcorrencias(List<Ocorrencia> lista, double zoom) {
+  final celula = 40 * 360 / (256 * math.pow(2, zoom));
+  final celulas = <String, List<Ocorrencia>>{};
+
+  for (final o in lista) {
+    final chave = '${(o.lat / celula).floor()}:${(o.lon / celula).floor()}';
+    (celulas[chave] ??= []).add(o);
+  }
+
+  return celulas.values.toList();
+}
+
+LatLng _centro(List<Ocorrencia> g) => LatLng(
+      g.map((o) => o.lat).reduce((a, b) => a + b) / g.length,
+      g.map((o) => o.lon).reduce((a, b) => a + b) / g.length,
+    );
+
+/// Várias ocorrências no mesmo ponto: o usuário escolhe qual abrir.
+Future<void> _escolherOcorrencia(
+    BuildContext context, DashboardController c, List<Ocorrencia> g) async {
+    final escolhida = await showModalBottomSheet<Ocorrencia>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text('${g.length} ocorrências neste local',
+                  style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final o in g)
+              ListTile(
+                leading: Icon(o.icone, color: o.confirmada ? _corComunidade : _corValidacao),
+                title: Text(o.rotulo),
+                subtitle: Text(o.confirmada
+                    ? 'Confirmada · confiabilidade ${o.indice}'
+                    : 'Em validação · confiabilidade ${o.indice}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.pop(context, o),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (escolhida != null && context.mounted) abrirOcorrencia(context, c, escolhida);
+}
+
+class _MarcadorVariasOcorrencias extends StatelessWidget {
+  const _MarcadorVariasOcorrencias(this.quantidade);
+
+  final int quantidade;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: _corComunidade,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x33000000))],
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.layers_outlined, size: 14, color: Colors.white),
+        const SizedBox(width: 1),
+        Text('$quantidade',
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+      ]),
     );
   }
 }
@@ -359,6 +462,29 @@ class _Legenda extends StatelessWidget {
               ),
             ),
             'Estação de bicicleta',
+          ),
+          _linha(
+            Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: _corComunidade,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            'Comunidade: confirmada',
+          ),
+          _linha(
+            Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: _corValidacao, width: 2),
+              ),
+            ),
+            'Comunidade: em validação',
           ),
         ],
       ),

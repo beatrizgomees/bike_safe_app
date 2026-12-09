@@ -51,7 +51,7 @@ class HomeTela extends StatelessWidget {
               const SizedBox(height: 14),
             ],
 
-            _TituloSecao('Resumo dos acidentes'),
+            _TituloSecao('Resumo dos acidentes em Recife'),
             const SizedBox(height: 12),
 
             // Quatro números
